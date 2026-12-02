@@ -41,4 +41,7 @@ void cocoa_event_delay(double seconds);
 
 void cocoa_set_cursor_pos(int x, int y);
 
+// Progress bar on the Dock icon, 0-100; negative removes it
+void cocoa_dock_progress(int percent);
+
 #endif

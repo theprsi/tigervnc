@@ -43,6 +43,7 @@
 #include "parameters.h"
 #include "vncviewer.h"
 #include "CConn.h"
+#include "Transfer.h"
 #include "Surface.h"
 #include "Viewport.h"
 #include "touch.h"
@@ -334,6 +335,10 @@ void DesktopWindow::updateCaption()
   windowName = core::format(labelFormat, name.c_str());
 
 #pragma GCC diagnostic pop
+
+  // Transfer progress replaces the " - TigerVNC" part while it runs
+  if (cc->transfer != nullptr && !cc->transfer->title().empty())
+    windowName = name + " \xe2\x80\x94 " + cc->transfer->title();
 
   copy_label(windowName.c_str());
 }
