@@ -34,9 +34,13 @@ func sessionStatus() string {
 }
 
 func autostartStatus() string {
-	out, err := ps("(Get-ScheduledTask -TaskName " + psq(taskName) + " -ErrorAction Stop).Actions[0].Execute")
+	out, err := ps("$t = Get-ScheduledTask -TaskName " + psq(taskName) + " -ErrorAction Stop; " +
+		"if (-not $t.Triggers[0].Repetition.Interval) { 'norepeat' } else { $t.Actions[0].Execute }")
 	if err != nil {
 		return "no logon task"
+	}
+	if out == "norepeat" {
+		return "logon task does not restart the helper if it stops"
 	}
 	if !strings.EqualFold(filepath.Clean(out), filepath.Clean(installedExe())) {
 		return "logon task points at " + out
@@ -61,6 +65,9 @@ func installAutostart() error {
 	script := fmt.Sprintf(`$u = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $a = New-ScheduledTaskAction -Execute %s -Argument 'serve'
 $t = New-ScheduledTaskTrigger -AtLogOn -User $u
+# re-run every 2 minutes; IgnoreNew makes that a no-op while the helper runs,
+# and brings it back within 2 minutes if it died
+$t.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2)).Repetition
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
 $p = New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName %s -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null`, psq(exe), psq(taskName))
@@ -135,9 +142,16 @@ func detachConsole() {
 }
 
 func restartSelf() {
-	exe, _ := os.Executable()
-	cmd := exec.Command(exe, "serve")
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000 | 0x00000200} // no window, new process group
-	cmd.Start()
+	if autostartStatus() == "ok" {
+		// the task starts the new binary once this instance has exited
+		cmd := exec.Command("powershell.exe", "-NoProfile", "-Command", "Start-Sleep 2; Start-ScheduledTask -TaskName "+psq(taskName))
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000 | 0x00000008} // no window, detached
+		cmd.Start()
+	} else {
+		exe, _ := os.Executable()
+		cmd := exec.Command(exe, "serve")
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000 | 0x00000200}
+		cmd.Start()
+	}
 	os.Exit(0)
 }
