@@ -105,13 +105,17 @@ AuthDialog::AuthDialog(bool secure_, bool needsUser, bool needsPassword)
     passwd->align(FL_ALIGN_LEFT | FL_ALIGN_TOP);
     y += INPUT_HEIGHT + INNER_MARGIN;
 
-#ifdef __APPLE__
-    // Saved in the keychain, so useful even without reconnect
+#if defined(__APPLE__) || defined(WIN32)
+    // Saved by the OS, so useful even without reconnect
     if (true) {
       keepPasswdCheckbox = new Fl_Check_Button(LBLRIGHT(x, y,
                                                         CHECK_MIN_WIDTH,
                                                         CHECK_HEIGHT,
+#ifdef __APPLE__
                                                         _("Save password in Keychain")));
+#else
+                                                        _("Save password in Credential Manager")));
+#endif
 #else
     if (reconnectOnError) {
       keepPasswdCheckbox = new Fl_Check_Button(LBLRIGHT(x, y,

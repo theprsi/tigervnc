@@ -19,8 +19,6 @@
 #ifndef __VNCVIEWER_COCOA_H__
 #define __VNCVIEWER_COCOA_H__
 
-#include <string>
-
 class Fl_Window;
 
 void cocoa_prevent_native_fullscreen(Fl_Window *win);
@@ -42,11 +40,5 @@ void cocoa_enable_minimize(Fl_Window *win);
 void cocoa_event_delay(double seconds);
 
 void cocoa_set_cursor_pos(int x, int y);
-
-bool cocoa_keychain_load(const char *server, std::string *user,
-                         std::string *password);
-void cocoa_keychain_save(const char *server, const std::string &user,
-                         const std::string &password);
-void cocoa_keychain_delete(const char *server);
 
 #endif
