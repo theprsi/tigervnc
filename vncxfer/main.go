@@ -148,8 +148,13 @@ func install(pair bool, port int) error {
 	}
 	step("binary", nil)
 	step("autostart", installAutostart())
-	step("firewall", fixFirewall())
 	step("start", startHelper())
+	// last: it may need a UAC prompt, and the helper is already up meanwhile
+	if firewallStatus() != "ok" {
+		step("firewall", fixFirewall())
+	} else {
+		step("firewall", nil)
+	}
 	if _, err := waitRunning(port, 15*time.Second); err != nil {
 		step("listening", err)
 	} else {

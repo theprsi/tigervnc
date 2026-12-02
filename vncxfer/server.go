@@ -40,6 +40,12 @@ func runServe(listen string, port int) error {
 	}
 	s := &server{id: id, roots: map[string]bool{}, stopped: make(chan struct{}), lns: map[string]net.Listener{}}
 	s.loadRoots()
+	if listen == "" {
+		if inf, err := waitRunning(port, 0); err == nil {
+			log.Printf("helper %s already running on port %d, exiting", inf.Version, port)
+			return nil
+		}
+	}
 	log.Printf("vncxfer %s helper starting (pid %d, state %s)", version, os.Getpid(), stateDir())
 	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{id.cert}}
 	for {

@@ -4,7 +4,7 @@
 $ErrorActionPreference = 'Stop'
 $u = 'https://github.com/theprsi/tigervnc/releases/download/vncxfer-v1/vncxfer-windows-amd64.exe'
 $sha = '@SHA256_WINDOWS@'
-$t = Join-Path $env:TEMP 'vncxfer-setup.exe'
+$t = Join-Path $env:TEMP "vncxfer-setup-$PID.exe"
 Write-Host 'Downloading the TigerVNC transfer helper...'
 Invoke-WebRequest -UseBasicParsing $u -OutFile $t
 if ((Get-FileHash -Algorithm SHA256 $t).Hash -ne $sha) { Remove-Item $t; throw 'Download corrupt (SHA-256 mismatch)' }

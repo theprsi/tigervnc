@@ -73,7 +73,7 @@ func plist() string {
 	<key>Label</key><string>` + agentLabel + `</string>
 	<key>ProgramArguments</key><array><string>` + q(installedExe()) + `</string><string>serve</string></array>
 	<key>RunAtLoad</key><true/>
-	<key>KeepAlive</key><true/>
+	<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
 	<key>LimitLoadToSessionType</key><string>Aqua</string>
 	<key>ProcessType</key><string>Interactive</string>
 	<key>StandardErrorPath</key><string>` + q(logPath()) + `</string>

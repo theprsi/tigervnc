@@ -72,6 +72,9 @@ $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBat
 $p = New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName %s -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null`, psq(exe), psq(taskName))
 	if out, err := ps(script); err != nil {
+		if strings.Contains(out, "Access is denied") {
+			return fmt.Errorf("the logon task %q was created by an administrator; remove it in an elevated PowerShell (Unregister-ScheduledTask %s) and run the installer again", taskName, psq(taskName))
+		}
 		return fmt.Errorf("registering the logon task: %v %s", err, out)
 	}
 	return nil
