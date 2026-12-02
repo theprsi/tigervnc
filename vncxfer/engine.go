@@ -498,6 +498,7 @@ func (e *engine) runChunks(ctx context.Context, j *Job, todo []chunkRef) error {
 	for w := 0; w < n; w++ {
 		go func() {
 			var c *conn
+			lost := false
 			defer func() {
 				if c != nil {
 					c.Close()
@@ -534,10 +535,15 @@ func (e *engine) runChunks(ctx context.Context, j *Job, todo []chunkRef) error {
 					}
 				}
 				if c == nil {
-					j.reconn.Add(1)
+					// only a stream that lost its connection counts as reconnecting
+					if lost {
+						j.reconn.Add(1)
+					}
 					var err error
 					c, err = e.dialRetry(ctx, j)
-					j.reconn.Add(-1)
+					if lost {
+						j.reconn.Add(-1)
+					}
 					if err != nil {
 						queue <- ch
 						errc <- err
@@ -556,10 +562,13 @@ func (e *engine) runChunks(ctx context.Context, j *Job, todo []chunkRef) error {
 						errc <- ctx.Err()
 						return
 					}
+					debugf("stream error on %s@%d: %v", j.Files[ch.file].Rel, ch.off, err)
 					c.Close() // network error: reconnect and carry on
 					c = nil
+					lost = true
 					continue
 				}
+				lost = false
 				if journal != nil {
 					jmu.Lock()
 					fmt.Fprintln(journal, j.key(ch))
@@ -845,4 +854,12 @@ func (j *Job) topPaths() []string {
 		}
 	}
 	return out
+}
+
+var debug = os.Getenv("VNCXFER_DEBUG") != ""
+
+func debugf(f string, a ...any) {
+	if debug {
+		fmt.Fprintf(os.Stderr, "vncxfer: "+f+"\n", a...)
+	}
 }

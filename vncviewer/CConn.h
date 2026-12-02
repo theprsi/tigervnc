@@ -36,6 +36,8 @@ class DesktopWindow;
 class CConn : public rfb::CConnection
 {
 public:
+  class Transfer* transfer;
+
   CConn();
   ~CConn();
 

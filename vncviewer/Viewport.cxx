@@ -51,6 +51,7 @@
 #include "fltk/util.h"
 #include "Viewport.h"
 #include "CConn.h"
+#include "Transfer.h"
 #include "OptionsDialog.h"
 #include "DesktopWindow.h"
 #include "parameters.h"
@@ -83,7 +84,7 @@ static core::LogWriter vlog("Viewport");
 
 enum { ID_DISCONNECT, ID_FULLSCREEN, ID_MINIMIZE, ID_RESIZE,
        ID_CTRL, ID_ALT, ID_CTRLALTDEL,
-       ID_REFRESH, ID_OPTIONS, ID_INFO, ID_ABOUT };
+       ID_REFRESH, ID_OPTIONS, ID_INFO, ID_TRANSFERS, ID_ABOUT };
 
 // Used for fake key presses from the menu
 static const int FAKE_CTRL_KEY_CODE = 0x10001;
@@ -97,7 +98,7 @@ Viewport::Viewport(int w, int h, CConn* cc_)
   : Fl_Widget(0, 0, w, h), cc(cc_), frameBuffer(nullptr),
     lastPointerPos(0, 0), lastButtonMask(0),
     keyboard(nullptr), shortcutBypass(false), shortcutActive(false),
-    firstLEDState(true), pendingClientClipboard(false),
+    firstLEDState(true), pendingClientClipboard(false), menuOpen(false),
     menuCtrlKey(false), menuAltKey(false), cursor(nullptr),
     cursorIsBlank(false)
 {
@@ -302,6 +303,11 @@ void Viewport::handleClipboardData(const char* data)
   len = strlen(data);
 
   vlog.debug("Got clipboard data (%d bytes)", (int)len);
+
+  // A pairing token from `vncxfer pair` on the remote is consumed here
+  // and never reaches the local clipboard
+  if (cc->transfer != nullptr && cc->transfer->pairText(data))
+    return;
 
   // RFB doesn't have separate selection and clipboard concepts, so we
   // dump the data into both variants.
@@ -512,6 +518,10 @@ int Viewport::handle(int event)
   case FL_FOCUS:
     flushPendingClipboard();
 
+    // Send files or an image copied locally while we were away
+    if (cc->transfer != nullptr && !menuOpen)
+      cc->transfer->focus(true);
+
     // We may have gotten our lock keys out of sync with the server
     // whilst we didn't have focus. Try to sort this out.
     pushLEDState();
@@ -528,6 +538,10 @@ int Viewport::handle(int event)
   case FL_UNFOCUS:
     // We won't get more key events, so reset our knowledge about keys
     resetKeyboard();
+
+    // Fetch files or an image copied in the session
+    if (cc->transfer != nullptr && !menuOpen)
+      cc->transfer->focus(false);
     return 1;
 
   case FL_KEYDOWN:
@@ -960,6 +974,13 @@ void Viewport::initContextMenu()
                 0, nullptr, (void*)ID_OPTIONS, 0);
   fltk_menu_add(contextMenu, C_("ContextMenu|", "Connection &info..."),
                 0, nullptr, (void*)ID_INFO, 0);
+  if (cc->transfer != nullptr) {
+    std::string label = core::format(C_("ContextMenu|",
+                                        "File &transfers (%s)..."),
+                                     cc->transfer->status().c_str());
+    fltk_menu_add(contextMenu, label.c_str(), 0, nullptr,
+                  (void*)ID_TRANSFERS, 0);
+  }
   fltk_menu_add(contextMenu, C_("ContextMenu|", "About &TigerVNC..."),
                 0, nullptr, (void*)ID_ABOUT, 0);
 }
@@ -982,11 +1003,13 @@ void Viewport::popupContextMenu()
     window()->cursor(FL_CURSOR_DEFAULT);
 
   // FLTK also doesn't switch focus properly for menus
+  menuOpen = true;
   Fl::handle(FL_UNFOCUS, window());
 
   m = contextMenu->popup();
 
   Fl::handle(FL_FOCUS, window());
+  menuOpen = false;
 
   // Back to our proper mouse pointer.
   if (Fl::belowmouse() == this)
@@ -1047,6 +1070,9 @@ void Viewport::popupContextMenu()
     break;
   case ID_OPTIONS:
     OptionsDialog::showDialog();
+    break;
+  case ID_TRANSFERS:
+    cc->transfer->showManager();
     break;
   case ID_INFO:
     fl_message_title(_("VNC connection info"));

@@ -705,7 +705,7 @@ type check struct{ id, state, text, fix string }
 func (a *agent) diagnose() {
 	a.check()
 	a.mu.Lock()
-	hello, info, st, lastErr := a.hello, a.info, a.status, a.lastErr
+	hello, info, st, lastErr, tok := a.hello, a.info, a.status, a.lastErr, a.tok
 	a.mu.Unlock()
 	var cs []check
 	add := func(id string, ok bool, text, fix string) {
@@ -723,7 +723,11 @@ func (a *agent) diagnose() {
 		add("reach", true, "Helper reachable at "+a.addr, "")
 		add("version", hello.Proto == protoVersion,
 			fmt.Sprintf("Helper version %s (protocol %d), viewer %s (protocol %d)", hello.Version, hello.Proto, version, protoVersion), "Update helper")
-		add("pair", info != nil, map[bool]string{true: "Paired (key in the system keychain)", false: "Not paired: " + lastErr}[info != nil], "Pair…")
+		why := "this viewer has no pairing key for it yet"
+		if tok != nil {
+			why = lastErr
+		}
+		add("pair", info != nil, map[bool]string{true: "Paired (key in the system keychain)", false: "Not paired: " + why}[info != nil], "Pair…")
 	}
 	if info != nil {
 		add("session", info.Session == "ok", "Clipboard access: "+info.Session+" (user "+info.User+" on "+info.Host+", "+info.OS+")", "Reinstall…")

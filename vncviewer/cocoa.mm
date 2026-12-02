@@ -374,3 +374,38 @@ void credentials_delete(const char *server)
 {
   SecItemDelete((CFDictionaryRef)keychain_query(server));
 }
+
+void cocoa_dock_progress(int percent)
+{
+  static NSProgressIndicator *bar = nil;
+  NSDockTile *tile = [NSApp dockTile];
+
+  if (percent < 0) {
+    if (bar != nil) {
+      [tile setContentView:nil];
+      [tile display];
+      bar = nil; // the image view released it
+    }
+    return;
+  }
+
+  if (bar == nil) {
+    NSSize sz = [tile size];
+    NSImageView *iv = [[NSImageView alloc]
+                       initWithFrame:NSMakeRect(0, 0, sz.width, sz.height)];
+    [iv setImage:[NSApp applicationIconImage]];
+    bar = [[NSProgressIndicator alloc]
+           initWithFrame:NSMakeRect(sz.width * 0.1, sz.height * 0.06,
+                                    sz.width * 0.8, sz.height * 0.14)];
+    [bar setStyle:NSProgressIndicatorStyleBar];
+    [bar setIndeterminate:NO];
+    [bar setMinValue:0];
+    [bar setMaxValue:100];
+    [iv addSubview:bar];
+    [bar release];
+    [tile setContentView:iv];
+    [iv release];
+  }
+  [bar setDoubleValue:percent];
+  [tile display];
+}

@@ -119,6 +119,7 @@ private:
   bool firstLEDState;
 
   bool pendingClientClipboard;
+  bool menuOpen;
 
   int clipboardSource;
 

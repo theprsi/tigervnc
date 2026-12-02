@@ -64,6 +64,7 @@
 #include "AudioOutput.h"
 #include "AuthDialog.h"
 #include "CConn.h"
+#include "Transfer.h"
 #include "OptionsDialog.h"
 #include "DesktopWindow.h"
 #include "PlatformPixelBuffer.h"
@@ -90,7 +91,7 @@ static const rfb::PixelFormat mediumColourPF(8, 8, false, true,
 static const unsigned bpsEstimateWindow = 1000;
 
 CConn::CConn()
-  : serverPort(0), sock(nullptr),
+  : transfer(nullptr), serverPort(0), sock(nullptr),
     msgTimer(this, &CConn::processNextMsg), desktop(nullptr),
     audioOutput(nullptr),
     updateCount(0), pixelCount(0),
@@ -124,6 +125,8 @@ CConn::CConn()
 CConn::~CConn()
 {
   close();
+
+  delete transfer;
 
   OptionsDialog::removeCallback(handleOptions);
   Fl::remove_timeout(handleUpdateTimeout, this);
@@ -461,6 +464,12 @@ void CConn::getUserPasswd(std::string *user, std::string *password)
 void CConn::initDone()
 {
   desktop = new DesktopWindow(server.width(), server.height(), this);
+
+  // Clipboard file transfer through the vncxfer helper on the same host
+  // (not for Unix socket or tunnelled connections, whose host is local)
+  if (serverPort != 0 && serverHost != "localhost" &&
+      serverHost != "127.0.0.1" && serverHost != "::1")
+    transfer = new Transfer(this, desktop, serverHost.c_str());
 
   // Force a switch to the format and encoding we'd like
   updateEncoding();

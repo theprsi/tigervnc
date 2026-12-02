@@ -58,7 +58,7 @@ func firewallStatus() string {
 
 func installAutostart() error {
 	exe := installedExe()
-	script := fmt.Sprintf(`$u = "$env:USERDOMAIN\$env:USERNAME"
+	script := fmt.Sprintf(`$u = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $a = New-ScheduledTaskAction -Execute %s -Argument 'serve'
 $t = New-ScheduledTaskTrigger -AtLogOn -User $u
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew

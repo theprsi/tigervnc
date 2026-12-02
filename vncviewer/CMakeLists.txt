@@ -19,6 +19,7 @@ add_executable(vncviewer
   ServerDialog.cxx
   ShortcutHandler.cxx
   Surface.cxx
+  Transfer.cxx
   OptionsDialog.cxx
   PlatformPixelBuffer.cxx
   Viewport.cxx
