@@ -23,11 +23,13 @@
 #include <assert.h>
 #include <dlfcn.h>
 
+#include <FL/Fl.H>
 #include <FL/Fl_Window.H>
 #include <FL/x.H>
 
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <Security/Security.h>
 
 #include "cocoa.h"
 
@@ -42,6 +44,33 @@ void cocoa_prevent_native_fullscreen(Fl_Window *win)
 #if MAC_OS_X_VERSION_MAX_ALLOWED >= 100700
   nsw.collectionBehavior |= NSWindowCollectionBehaviorFullScreenNone;
 #endif
+}
+
+void cocoa_allow_native_fullscreen(Fl_Window *win)
+{
+  static bool observing = false;
+  NSWindow *nsw;
+
+  nsw = (NSWindow*)fl_xid(win);
+  assert(nsw);
+  nsw.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
+
+  if (observing)
+    return;
+  observing = true;
+
+  // FLTK only sends FL_FULLSCREEN for transitions it starts itself, so
+  // also forward those done by the system (e.g. the green button)
+  for (NSNotificationName name in @[NSWindowDidEnterFullScreenNotification,
+                                    NSWindowDidExitFullScreenNotification]) {
+    [[NSNotificationCenter defaultCenter]
+      addObserverForName:name object:nil queue:nil
+              usingBlock:^(NSNotification *note) {
+      Fl_Window *w = fl_find((Window)note.object);
+      if (w != nullptr)
+        Fl::handle(FL_FULLSCREEN, w);
+    }];
+  }
 }
 
 bool cocoa_is_trusted(bool prompt)
@@ -232,6 +261,13 @@ bool cocoa_screens_have_separate_spaces()
   return [NSScreen screensHaveSeparateSpaces];
 }
 
+bool cocoa_win_is_native_fullscreen(Fl_Window *win)
+{
+  NSWindow *nsw;
+  nsw = (NSWindow*)fl_xid(win);
+  return nsw && (nsw.styleMask & NSWindowStyleMaskFullScreen);
+}
+
 bool cocoa_win_is_zoomed(Fl_Window *win)
 {
   NSWindow *nsw;
@@ -269,4 +305,71 @@ void cocoa_set_cursor_pos(int x, int y)
   new_pos.x = x;
   new_pos.y = y;
   CGWarpMouseCursorPosition(new_pos);
+}
+
+static NSMutableDictionary *keychain_query(const char *server)
+{
+  return [NSMutableDictionary dictionaryWithDictionary:@{
+    (id)kSecClass: (id)kSecClassGenericPassword,
+    (id)kSecAttrService: @"TigerVNC",
+    (id)kSecAttrAccount: [NSString stringWithUTF8String:server],
+  }];
+}
+
+bool cocoa_keychain_load(const char *server, std::string *user,
+                         std::string *password)
+{
+  NSMutableDictionary *query;
+  CFTypeRef result;
+  NSDictionary *item;
+  NSData *data;
+
+  query = keychain_query(server);
+  query[(id)kSecReturnAttributes] = @YES;
+  query[(id)kSecReturnData] = @YES;
+  query[(id)kSecMatchLimit] = (id)kSecMatchLimitOne;
+
+  result = nullptr;
+  if (SecItemCopyMatching((CFDictionaryRef)query, &result) != errSecSuccess)
+    return false;
+
+  item = (NSDictionary*)result;
+
+  data = item[(id)kSecValueData];
+  password->assign((const char*)data.bytes, data.length);
+
+  // The user name (if any) is kept in the generic attribute
+  data = item[(id)kSecAttrGeneric];
+  if (user != nullptr)
+    user->assign(data ? (const char*)data.bytes : "", data ? data.length : 0);
+
+  CFRelease(result);
+
+  return true;
+}
+
+void cocoa_keychain_save(const char *server, const std::string &user,
+                         const std::string &password)
+{
+  NSMutableDictionary *item;
+  OSStatus status;
+
+  cocoa_keychain_delete(server);
+
+  item = keychain_query(server);
+  item[(id)kSecAttrLabel] =
+    [NSString stringWithFormat:@"TigerVNC: %s", server];
+  item[(id)kSecAttrGeneric] = [NSData dataWithBytes:user.data()
+                                             length:user.size()];
+  item[(id)kSecValueData] = [NSData dataWithBytes:password.data()
+                                           length:password.size()];
+
+  status = SecItemAdd((CFDictionaryRef)item, nullptr);
+  if (status != errSecSuccess)
+    NSLog(@"Unable to save password in the keychain: %d", (int)status);
+}
+
+void cocoa_keychain_delete(const char *server)
+{
+  SecItemDelete((CFDictionaryRef)keychain_query(server));
 }
