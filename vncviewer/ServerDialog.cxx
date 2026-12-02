@@ -340,12 +340,24 @@ void ServerDialog::handleSaveSession(Fl_Widget* /*widget*/, void* data)
     return;
   }
 
-  name = fl_input(_("Session name:"), servername);
+  // Characters Windows forbids in file names; a ':' (as in
+  // "host:5900") would silently write to an NTFS alternate data stream
+  const char* badChars = "/\\:*?\"<>|";
+
+  // Suggest the server name, minus the characters a name cannot have
+  std::string suggestion = servername;
+  for (char& c : suggestion) {
+    if (strchr(badChars, c))
+      c = '_';
+  }
+
+  name = fl_input(_("Session name:"), suggestion.c_str());
   if (name == nullptr || name[0] == '\0')
     return;
 
-  if (strchr(name, '/') || strchr(name, '\\') || name[0] == '.') {
-    fl_alert(_("A session name cannot contain slashes or start with a dot"));
+  if (strpbrk(name, badChars) || name[0] == '.') {
+    fl_alert(_("A session name cannot start with a dot or contain any of "
+               "these characters: %s"), badChars);
     return;
   }
 
