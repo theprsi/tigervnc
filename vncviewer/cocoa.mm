@@ -32,6 +32,7 @@
 #import <Security/Security.h>
 
 #include "cocoa.h"
+#include "credentials.h"
 
 static CFMachPortRef event_tap;
 static CFRunLoopSourceRef tap_source;
@@ -316,8 +317,8 @@ static NSMutableDictionary *keychain_query(const char *server)
   }];
 }
 
-bool cocoa_keychain_load(const char *server, std::string *user,
-                         std::string *password)
+bool credentials_load(const char *server, std::string *user,
+                      std::string *password)
 {
   NSMutableDictionary *query;
   CFTypeRef result;
@@ -348,13 +349,13 @@ bool cocoa_keychain_load(const char *server, std::string *user,
   return true;
 }
 
-void cocoa_keychain_save(const char *server, const std::string &user,
-                         const std::string &password)
+void credentials_save(const char *server, const std::string &user,
+                      const std::string &password)
 {
   NSMutableDictionary *item;
   OSStatus status;
 
-  cocoa_keychain_delete(server);
+  credentials_delete(server);
 
   item = keychain_query(server);
   item[(id)kSecAttrLabel] =
@@ -369,7 +370,7 @@ void cocoa_keychain_save(const char *server, const std::string &user,
     NSLog(@"Unable to save password in the keychain: %d", (int)status);
 }
 
-void cocoa_keychain_delete(const char *server)
+void credentials_delete(const char *server)
 {
   SecItemDelete((CFDictionaryRef)keychain_query(server));
 }

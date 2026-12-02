@@ -26,6 +26,8 @@
 
 #include <rfb/CConnection.h>
 
+#include "credentials.h"
+
 namespace network { class Socket; }
 
 class AudioOutput;
@@ -121,8 +123,8 @@ private:
   size_t updateStartPos;
   unsigned long long bpsEstimate;
 
-#ifdef __APPLE__
-  std::string keychainName();
+#ifdef HAVE_CREDENTIAL_STORE
+  std::string credentialsName();
 #endif
   static std::string savedUsername;
   static std::string savedPassword;

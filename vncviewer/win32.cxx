@@ -22,10 +22,12 @@
 #endif
 
 #include <windows.h>
+#include <wincred.h>
 
 #include <FL/x.H>
 
 #include "win32.h"
+#include "credentials.h"
 
 static HANDLE thread;
 static DWORD thread_id;
@@ -244,4 +246,59 @@ bool win32_win_is_maximized(Fl_Window* win)
   if (wndpl.showCmd == SW_SHOWMAXIMIZED)
     return true;
   return false;
+}
+
+static std::string credentials_target(const char *server)
+{
+  return std::string("TigerVNC:") + server;
+}
+
+// The blob holds "user\0password" so both survive as UTF-8
+bool credentials_load(const char *server, std::string *user,
+                      std::string *password)
+{
+  PCREDENTIALA cred;
+  std::string blob, target;
+  size_t sep;
+
+  target = credentials_target(server);
+  if (!CredReadA(target.c_str(), CRED_TYPE_GENERIC, 0, &cred))
+    return false;
+
+  blob.assign((const char*)cred->CredentialBlob, cred->CredentialBlobSize);
+  CredFree(cred);
+
+  sep = blob.find('\0');
+  if (sep == std::string::npos)
+    return false;
+
+  if (user != nullptr)
+    *user = blob.substr(0, sep);
+  *password = blob.substr(sep + 1);
+
+  return true;
+}
+
+void credentials_save(const char *server, const std::string &user,
+                      const std::string &password)
+{
+  CREDENTIALA cred = {};
+  std::string blob, target;
+
+  target = credentials_target(server);
+  blob = user + '\0' + password;
+
+  cred.Type = CRED_TYPE_GENERIC;
+  cred.TargetName = (LPSTR)target.c_str();
+  cred.UserName = (LPSTR)user.c_str();
+  cred.CredentialBlob = (LPBYTE)blob.data();
+  cred.CredentialBlobSize = blob.size();
+  cred.Persist = CRED_PERSIST_LOCAL_MACHINE;
+
+  CredWriteA(&cred, 0);
+}
+
+void credentials_delete(const char *server)
+{
+  CredDeleteA(credentials_target(server).c_str(), CRED_TYPE_GENERIC, 0);
 }
