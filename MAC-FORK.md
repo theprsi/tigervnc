@@ -37,3 +37,9 @@ File associations only apply to a bundled app: `make -C build dmg`, then copy
   keychain (`TigerVNC: host::port`, visible in Keychain Access) and used
   automatically next time. Credentials the server rejects are deleted, so you
   are asked again instead of failing in a loop.
+- **Clipboard file transfer**: copy files, folders or images on either
+  side and paste on the other, in the background, with progress in the
+  title bar (and the Dock icon) and a transfer manager in the F8 menu. Needs
+  the small `vncxfer` helper on the remote machine; see
+  [VNCXFER.md](VNCXFER.md) for install, pairing, the doctor checks and
+  security.
