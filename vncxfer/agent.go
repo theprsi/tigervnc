@@ -846,8 +846,8 @@ func (a *agent) pushUpdate() error {
 	if _, _, err := c.call(&Msg{Op: "update", Hash: h[:]}, img, 0); err != nil {
 		return err
 	}
-	a.flashTitle("⟳ helper updated, restarting…")
-	for i := 0; i < 30; i++ {
+	a.flashTitle("⟳ helper updated, restarting (up to a minute)…")
+	for i := 0; i < 150; i++ {
 		time.Sleep(time.Second)
 		a.mu.Lock()
 		a.status = "checking"

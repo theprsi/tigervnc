@@ -35,7 +35,7 @@ func sessionStatus() string {
 
 func autostartStatus() string {
 	out, err := ps("$t = Get-ScheduledTask -TaskName " + psq(taskName) + " -ErrorAction Stop; " +
-		"if (-not $t.Triggers[0].Repetition.Interval) { 'norepeat' } else { $t.Actions[0].Execute }")
+		"if ($t.Triggers.Count -lt 2) { 'norepeat' } else { $t.Actions[0].Execute }")
 	if err != nil {
 		return "no logon task"
 	}
@@ -64,10 +64,11 @@ func installAutostart() error {
 	exe := installedExe()
 	script := fmt.Sprintf(`$u = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $a = New-ScheduledTaskAction -Execute %s -Argument 'serve'
-$t = New-ScheduledTaskTrigger -AtLogOn -User $u
-# re-run every 2 minutes; IgnoreNew makes that a no-op while the helper runs,
-# and brings it back within 2 minutes if it died
-$t.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2)).Repetition
+# at logon, plus a watchdog every minute (a repetition on the logon
+# trigger would only start at the next logon); IgnoreNew makes it a no-op
+# while the helper runs, and serve exits if another helper holds the port
+$t = @((New-ScheduledTaskTrigger -AtLogOn -User $u),
+       (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)))
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
 $p = New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName %s -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null`, psq(exe), psq(taskName))
@@ -144,13 +145,11 @@ func detachConsole() {
 	}
 }
 
+// restartSelf exits; the logon task's watchdog trigger starts the new
+// binary within a minute. (A process started from here dies with this
+// one: Task Scheduler's job object does not allow breakaway.)
 func restartSelf() {
-	if autostartStatus() == "ok" {
-		// the task starts the new binary once this instance has exited
-		cmd := exec.Command("powershell.exe", "-NoProfile", "-Command", "Start-Sleep 2; Start-ScheduledTask -TaskName "+psq(taskName))
-		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000 | 0x00000008} // no window, detached
-		cmd.Start()
-	} else {
+	if autostartStatus() != "ok" {
 		exe, _ := os.Executable()
 		cmd := exec.Command(exe, "serve")
 		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000 | 0x00000200}
