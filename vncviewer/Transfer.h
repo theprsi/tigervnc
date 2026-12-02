@@ -27,6 +27,8 @@
 #include <string>
 #include <vector>
 
+#include <FL/Fl.H>
+
 class CConn;
 class DesktopWindow;
 class TransferWindow;
@@ -55,8 +57,8 @@ private:
   void bootstrap(const std::string& os, const std::string& cmd);
   void closeConn();
 
-  static void listenEvent(int fd, void* data);
-  static void readEvent(int fd, void* data);
+  static void listenEvent(FL_SOCKET fd, void* data);
+  static void readEvent(FL_SOCKET fd, void* data);
   static void typeStep(void* data);
   static void deferred(void* data);
 
@@ -64,8 +66,8 @@ private:
   DesktopWindow* desktop;
   std::string host;
   std::string token;
-  int listenFd;
-  int connFd;
+  FL_SOCKET listenFd;
+  FL_SOCKET connFd;
   bool authed;
   std::string inbuf;
   std::string titleText;

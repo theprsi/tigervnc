@@ -168,11 +168,10 @@ TransferWindow::TransferWindow(Transfer* t, const char* host)
     const char* cmds[] = { "pause", "resume", "cancel", "retry",
                            "remove", "open", "clear" };
     int x = 20;
-    for (int i = 0; i < 7; i++) {
-      int bw = (i >= 5) ? 110 : 80;
-      Fl_Button* b = new Fl_Button(x, 283, bw, 26, labels[i]);
-      b->callback(buttonCb, (void*)cmds[i]);
-      b->user_data((void*)cmds[i]);
+    for (int k = 0; k < 7; k++) {
+      int bw = (k >= 5) ? 110 : 80;
+      Fl_Button* b = new Fl_Button(x, 283, bw, 26, labels[k]);
+      b->callback(buttonCb, (void*)cmds[k]);
       x += bw + 6;
     }
 
@@ -198,9 +197,9 @@ TransferWindow::TransferWindow(Transfer* t, const char* host)
                              _("Pair with token...") };
     const char* cmds[] = { "diag", "fix", "pairdlg" };
     int x = 20;
-    for (int i = 0; i < 3; i++) {
-      Fl_Button* b = new Fl_Button(x, 348, 150, 26, labels[i]);
-      b->callback(buttonCb, (void*)cmds[i]);
+    for (int k = 0; k < 3; k++) {
+      Fl_Button* b = new Fl_Button(x, 348, 150, 26, labels[k]);
+      b->callback(buttonCb, (void*)cmds[k]);
       x += 156;
     }
     Fl_Box* help = new Fl_Box(20, 385, w() - 40, h() - 405,
@@ -263,9 +262,9 @@ void TransferWindow::setJobs(const std::vector<std::vector<std::string>>& rows)
   }
   if (rows.empty())
     jobs->add(_("@i\tNo transfers yet. Copy files on one side, then move to the other."));
-  for (size_t i = 0; i < jobIds.size(); i++) {
-    if (jobIds[i] == sel)
-      jobs->value(i + 2);
+  for (size_t k = 0; k < jobIds.size(); k++) {
+    if (jobIds[k] == sel)
+      jobs->value(k + 2);
   }
   jobs->topline(top);
 }
@@ -409,7 +408,7 @@ static std::string credentialName(const std::string& host)
 }
 
 Transfer::Transfer(CConn* cc_, DesktopWindow* desktop_, const char* host_)
-  : cc(cc_), desktop(desktop_), host(host_), listenFd(-1), connFd(-1),
+  : cc(cc_), desktop(desktop_), host(host_), listenFd((FL_SOCKET)-1), connFd((FL_SOCKET)-1),
     authed(false), statusText(_("starting")), window(nullptr), typeStage(0)
 {
   if (!spawn())
@@ -420,7 +419,7 @@ Transfer::~Transfer()
 {
   Fl::remove_timeout(typeStep, this);
   Fl::remove_timeout(deferred, this);
-  if (listenFd >= 0) {
+  if (listenFd != (FL_SOCKET)-1) {
     Fl::remove_fd(listenFd);
     closesocket_(listenFd);
   }
@@ -433,11 +432,11 @@ Transfer::~Transfer()
 
 void Transfer::closeConn()
 {
-  if (connFd < 0)
+  if (connFd == (FL_SOCKET)-1)
     return;
   Fl::remove_fd(connFd);
   closesocket_(connFd);
-  connFd = -1;
+  connFd = (FL_SOCKET)-1;
   authed = false;
 #ifndef WIN32
   while (waitpid(-1, nullptr, WNOHANG) > 0)
@@ -458,8 +457,8 @@ bool Transfer::spawn()
     return false;
   }
 
-  int fd = socket(AF_INET, SOCK_STREAM, 0);
-  if (fd < 0)
+  FL_SOCKET fd = socket(AF_INET, SOCK_STREAM, 0);
+  if (fd == (FL_SOCKET)-1)
     return false;
   struct sockaddr_in sa;
   memset(&sa, 0, sizeof(sa));
@@ -532,14 +531,14 @@ bool Transfer::spawn()
   return true;
 }
 
-void Transfer::listenEvent(int fd, void* data)
+void Transfer::listenEvent(FL_SOCKET fd, void* data)
 {
   Transfer* self = (Transfer*)data;
-  int c = accept(fd, nullptr, nullptr);
+  FL_SOCKET c = accept(fd, nullptr, nullptr);
   Fl::remove_fd(fd);
   closesocket_(fd);
-  self->listenFd = -1;
-  if (c < 0)
+  self->listenFd = (FL_SOCKET)-1;
+  if (c == (FL_SOCKET)-1)
     return;
 #ifndef WIN32
   fcntl(c, F_SETFD, FD_CLOEXEC);
@@ -548,7 +547,7 @@ void Transfer::listenEvent(int fd, void* data)
   Fl::add_fd(c, FL_READ, readEvent, self);
 }
 
-void Transfer::readEvent(int fd, void* data)
+void Transfer::readEvent(FL_SOCKET fd, void* data)
 {
   Transfer* self = (Transfer*)data;
   char buf[65536];
@@ -563,7 +562,7 @@ void Transfer::readEvent(int fd, void* data)
   }
   self->inbuf.append(buf, n);
   size_t p;
-  while (self->connFd >= 0 && (p = self->inbuf.find('\n')) != std::string::npos) {
+  while (self->connFd != (FL_SOCKET)-1 && (p = self->inbuf.find('\n')) != std::string::npos) {
     std::string line = self->inbuf.substr(0, p);
     self->inbuf.erase(0, p + 1);
     self->handleLine(line);
@@ -572,7 +571,7 @@ void Transfer::readEvent(int fd, void* data)
 
 void Transfer::send(const std::string& line)
 {
-  if (connFd < 0 || !authed)
+  if (connFd == (FL_SOCKET)-1 || !authed)
     return;
   std::string s = line + "\n";
   size_t off = 0;
